@@ -5,9 +5,6 @@
 Send files, whole folders, and text directly from one PC to another over a LAN cable.
 No USB drive. No internet. No IP configuration.
 
-| Student | Reg. No. | Course | Submitted to |
-| --- | --- | --- | --- |
-| ______________ | ______________ | ______________ | ______________ |
 
 ---
 
