@@ -7,7 +7,7 @@ import os
 for v in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
     os.environ[v] = "1"
 import sys
-from shared_engine import GB, ParallelEngine, even_chunks
+from shared_engine import GB, MB, ParallelEngine, even_chunks
 
 
 def leaked():
@@ -33,6 +33,9 @@ if __name__ == "__main__":
             ok &= check(f"{kind}: 1-core and 2-core checksums identical ({sums[0]})", sums[0] == sums[1])
             ok &= check(f"{kind}: output written by workers is non-zero", bool(eng.dst.array.any()))
         ok &= check("shared Lock-protected counter reached exactly N", eng.counter.value == 6000)
+        eng.reserve(8 * MB, 2)
+        eng.prepare("images", 2, "640 x 360 (Quick test)", 8 * MB, 2)
+        ok &= check("loading reuses the allocation budget", eng.reserved is None and eng.n == 2)
     finally:
         eng.release_all()
     ok &= check("no shared-memory blocks leaked", leaked() == before)

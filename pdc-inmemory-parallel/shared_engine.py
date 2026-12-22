@@ -289,6 +289,9 @@ class ParallelEngine:
     # ---- Task 2: build the dataset directly inside shared memory
     def prepare(self, kind, n, resolution, budget, cores, folder=None, progress=None):
         self.release_dataset()
+        # The optional allocation demo can occupy the entire budget. Free it
+        # before loading the dataset so the same budget can be used for data.
+        self.release_reserved()
         self.cancel_event.clear()
         files = None
         if kind == "images" and folder:

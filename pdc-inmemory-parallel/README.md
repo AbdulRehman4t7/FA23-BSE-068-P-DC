@@ -31,7 +31,7 @@ Linux needs Tk once: `sudo apt install python3-tk` (macOS: `brew install python-
 Check everything works without the GUI: `python selftest.py` (about 20 s, all checks must say PASS).
 
 **Using the app (30 seconds)**
-1. Move the **RAM Allocation** slider (1 / 2 / 4 / 8 / 16 / 24 GB) and pick **CPU Cores** (1 / 2 / 4 / 8 / 16).
+1. Set the **RAM Allocation** budget and pick **CPU Cores**. You can skip **Allocate now** when loading a dataset.
 2. Click **1. Load into shared memory**: workers decode or generate 500 images straight into one shared RAM buffer.
 3. Click **2. Run parallel processing**: watch the Dashboard tab while the cores light up.
 4. **Benchmark** tab → tick the core counts → **Run benchmark** → graphs and table fill in live → **Export report**.
@@ -46,7 +46,7 @@ Check everything works without the GUI: `python selftest.py` (about 20 s, all ch
 | 32 GB RAM | 16 to 24 GB | The assignment's target machine; everything fits |
 
 * The slider is a **hard budget**. If the dataset needs more than the slider allows, or more than the OS has free, the app refuses with a clear message instead of freezing the PC (512 MB is always left for the OS).
-* **Allocate now** really reserves that many GB as a shared-memory block, commits the pages in parallel across the selected cores, and the RAM gauge climbs by exactly that amount. **Release** frees it.
+* **Allocate now** reserves that many GB for the allocation demonstration. Loading a dataset automatically releases this temporary reservation so the budget is available for the dataset. **Release** frees all app shared memory.
 * Core dropdown values above your logical core count still run, but they are oversubscribed (a warning is shown).
 * The dataset size is shown live under the inputs, before you press Load.
 
