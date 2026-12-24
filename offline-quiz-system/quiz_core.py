@@ -4,12 +4,29 @@ import random
 import socket
 import threading
 import time
+import uuid
 from datetime import datetime
 from pathlib import Path
 from openpyxl import Workbook, load_workbook
 from protocol import receive_message, send_message
 
 HEADERS = ("Question", "OptionA", "OptionB", "OptionC", "OptionD", "Answer")
+
+
+def create_template(path):
+    """Write only the column headers. The teacher supplies all questions."""
+    book = Workbook()
+    sheet = book.active
+    sheet.title = "Questions"
+    sheet.append(HEADERS)
+    from openpyxl.styles import Font, PatternFill
+    for cell in sheet[1]:
+        cell.font = Font(bold=True, color="FFFFFF")
+        cell.fill = PatternFill("solid", fgColor="003B1B")
+    for col, width in zip("ABCDEF", (55, 25, 25, 25, 25, 12)):
+        sheet.column_dimensions[col].width = width
+    sheet.freeze_panes = "A2"
+    book.save(path)
 
 
 def load_bank(path):
@@ -89,7 +106,7 @@ def export_results(path, records):
         from openpyxl.styles import Font, PatternFill
         for cell in sheet[1]:
             cell.font = Font(bold=True, color="FFFFFF")
-            cell.fill = PatternFill("solid", fgColor="493BB5")
+            cell.fill = PatternFill("solid", fgColor="003B1B")
         sheet.freeze_panes = "A2"
         sheet.auto_filter.ref = sheet.dimensions
         for col in sheet.columns:
@@ -148,6 +165,22 @@ class QuizServer:
         with self.lock:
             return [dict(r) for r in self.records.values()]
 
+    def extend_time(self, seconds):
+        """Extend the remaining time for currently running quiz sessions."""
+        if seconds <= 0:
+            raise ValueError("Extension must be positive")
+        count = 0
+        with self.lock:
+            now = time.monotonic()
+            for r in self.records.values():
+                if r["status"] == "In progress":
+                    if now >= r["_deadline"]:
+                        self._finish(r, "Timed out")
+                    else:
+                        r["_deadline"] += seconds
+                        count += 1
+        return count
+
     def _accept(self, listener):
         while self.running.is_set():
             try:
@@ -191,7 +224,7 @@ class QuizServer:
                 sid = self.next_id
                 self.records[sid] = dict(name=name.strip()[:100], roll=roll.strip()[:60], ip=ip,
                     status="In progress", answered=0, correct=None, total=len(keys), submitted="",
-                    _keys=keys, _answers={}, _deadline=time.monotonic() + self.duration)
+                    _id=uuid.uuid4().hex, _keys=keys, _answers={}, _deadline=time.monotonic() + self.duration)
             send_message(conn, {"type": "QUIZ", "questions": public, "duration": self.duration})
             while self.running.is_set():
                 msg = receive_message(conn)
@@ -207,12 +240,13 @@ class QuizServer:
                         r["answered"] = len(r["_answers"])
                     elif msg["type"] == "SUBMIT":
                         self._finish(r, "Submitted")
-                    elif msg["type"] != "ANSWER":
+                    elif msg["type"] not in ("ANSWER", "SYNC"):
                         raise ValueError("Unknown message type")
                     done = r["status"] != "In progress"
-                    reply = {"type": "ACK", "done": done, "status": r["status"]}
+                    reply = {"type": "ACK", "done": done, "status": r["status"],
+                             "remaining": max(0, r["_deadline"] - time.monotonic()) if not done else 0}
                     if done:
-                        reply.update(correct=r["correct"], total=r["total"])
+                        reply.update(correct=r["correct"], total=r["total"], answered=r["answered"])
                 send_message(conn, reply)
                 if done:
                     break

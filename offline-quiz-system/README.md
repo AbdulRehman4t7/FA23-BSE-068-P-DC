@@ -1,70 +1,54 @@
-# Lumen Quiz Studio
+# CSC-334 Offline Quiz Studio
 
-Offline LAN quiz application for CSC-334. The teacher runs a TCP server and candidates use a desktop client. The application needs no internet connection once Python and its dependency are installed.
+Desktop teacher and candidate applications for a local LAN examination. The interface follows the supplied ivory and forest-green design. No questions, candidate records or results are preloaded.
 
-## Included
+## Requirements and setup
 
-- Teacher dashboard with Excel bank loading, row validation, candidate status, answered counts and result export to Excel or CSV.
-- Candidate registration, shuffled questions and options, navigation, countdown and automatic submission at timeout.
-- UTF-8 JSON messages with a 10-byte zero-padded length header, concurrent connection workers and synchronized shared records.
-- Server-side marking and a server-side time limit. Results are kept in memory during the teacher application session. Export them before closing the dashboard.
-- Sample question bank, example CSV results, a four-page architecture report and automated tests.
-
-## Scope and limitations
-
-The specification also requires kiosk lockdown, focus-loss penalties and keyboard/clipboard interception. These are **not implemented**. Duplicate-roll rejection and second-attempt enforcement are also **not implemented**. The application does not collect or report violations. This submission therefore does not satisfy the six mandatory anti-cheating subsystems as a complete set. The timer and randomization are present as ordinary quiz features.
-
-The application uses normal desktop windows. Close either window with its title-bar close button. No operating-system settings are changed. An invigilator remains necessary for supervised examinations. Network interruptions mark unfinished candidates as disconnected. Restarting the teacher application loses in-memory records that have not been exported.
-
-## Setup
-
-Use Python 3.10 or newer with Tkinter. On Windows, select the Tcl/Tk component when installing Python. Run commands from the project folder.
+Use Python 3.10 or newer with Tkinter. Select Tcl/Tk when installing Python on Windows. From the project folder, install the included dependencies without internet access.
 
     python -m pip install --no-index --find-links wheels -r requirements.txt
-    python server.py
 
-The included wheels contain the Python dependencies. Installation and use can be completed offline. To refresh the wheels, run the following on a connected preparation machine.
+## Prepare a question bank
 
-    python -m pip download -r requirements.txt -d wheels
+1. Run `python server.py`.
+2. Select **Save blank template** and save the workbook.
+3. Open the workbook in Excel or another spreadsheet editor. Add one question per row on the first worksheet. Keep the headers `Question`, `OptionA`, `OptionB`, `OptionC`, `OptionD`, `Answer`.
+4. Enter four distinct options and the correct letter A, B, C or D in each row. Save the workbook.
+5. Select **Load .xlsx** in the teacher dashboard. The bank is validated before it is accepted. Errors identify the affected rows. A previously loaded valid bank remains selected if a replacement fails.
 
-After transferring the updated folder, use the offline installation command above.
+Formula cells require saved values because the loader reads cached workbook values. Empty rows are ignored.
 
-The download command is for the connected preparation machine only. Tkinter comes with the standard Windows Python installer.
+## Run the examination
 
-## Run a LAN demonstration
+1. In the teacher dashboard set the bind address, TCP port and duration. Use `0.0.0.0` for a LAN listener, or `127.0.0.1` for a single-computer session.
+2. Select **Start server** after loading a valid bank. The footer shows the listening address. For a LAN, give candidates the teacher computer's actual local IPv4 address and the chosen port.
+3. On each candidate computer, run `python client.py`. Enter the candidate's name, roll number, teacher address and port, then select **Connect & Start Quiz**.
+4. Candidates can select answers, use Previous and Save & Next, or jump through the Question Navigator. Choices are sent to the server as they change. The server grades the submission or expires the session at its deadline.
+5. The teacher can filter and search sessions, select a row to inspect its details, or add one minute to active sessions. The next deadline shows the earliest active deadline.
+6. Export records using the Excel or CSV export buttons. Session summaries are stored locally in `data/results.sqlite3` and reappear when the teacher application opens. An interrupted active session is shown as disconnected after restart. Exports include current records, including incomplete sessions.
 
-1. Start the teacher dashboard. The included bank loads automatically. Use **Load Excel bank** to choose another workbook.
-2. Set the duration and port. Leave the bind address at `0.0.0.0` for LAN use. Select **Start server**.
-3. On each candidate computer, run `python client.py`. Enter the teacher's local IPv4 address and matching port. For a same-computer demonstration use `127.0.0.1`.
-4. Enter a name and roll number, then join. Candidates can revisit questions before submitting. The teacher dashboard updates as answers arrive.
-5. Export results before closing the teacher application. The server marks unanswered questions as incorrect. A completed result screen returns to registration after 15 seconds or when **Next candidate** is selected.
+The applications work without internet once Python and dependencies are installed. Computers must be able to reach the teacher on the chosen LAN address and port. Ask the lab administrator for help if the network connection is unavailable.
 
-All machines must be on the same local network and able to reach the teacher's chosen port. If the address shown is unsuitable, use the teacher computer's LAN IPv4 address. Consult the lab administrator if the connection is blocked.
+## Scope
 
-## Excel format
+The supplied visual reference includes kiosk lockdown, keyboard and clipboard interception, focus-loss penalties, violation reporting and duplicate-attempt enforcement. These features are not implemented. The applications use ordinary desktop windows and do not change operating-system settings. Supervised examinations still require an invigilator.
 
-Use the first worksheet with these headers in row 1. Every nonempty question row needs all six fields.
-
-| Question | OptionA | OptionB | OptionC | OptionD | Answer |
-| --- | --- | --- | --- | --- | --- |
-| Which protocol is connection-oriented? | UDP | TCP | IP | ICMP | B |
-
-Answer must be A, B, C or D. Options must be distinct. Empty rows are ignored. Invalid rows are reported with their row numbers. Formula cells need saved values because the loader reads cached workbook values.
-
-## Tests and files
-
-Run `python -m unittest discover -s tests -v`. The integration tests open local loopback sockets and simulate 36 concurrent candidates. They also check timeout handling, framing, bank validation, grading and exports.
+## Files
 
 | File | Purpose |
 | --- | --- |
-| server.py | Teacher dashboard |
-| client.py | Candidate interface and network worker |
-| protocol.py | Framed JSON transport |
-| quiz_core.py | Bank loading, marking, server and exports |
-| ui_theme.py | Shared desktop styling |
-| question_bank.xlsx | Editable sample bank |
-| sample_results.csv | Illustrative exported results |
-| architecture_report.pdf | Four-page report |
-| tests/test_quiz.py | Automated tests |
+| server.py | Teacher dashboard and session inspector |
+| client.py | Candidate registration, quiz navigator and result screen |
+| ui_theme.py | Shared visual components |
+| protocol.py | Length-prefixed UTF-8 JSON transport |
+| quiz_core.py | Bank validation, server, grading and export |
+| results_store.py | Local session summary storage |
+| wheels/ | Offline Python dependencies |
+| architecture_report.pdf | Architecture and operation report |
+| tests/ | Automated tests with temporary test fixtures |
 
-The submission archive uses `RollNo_CSC334_Final.zip` because no roll number was provided. Rename it to your actual roll number before submission. Be prepared to explain the architecture and modify the code during the live defense.
+## Tests
+
+Run `python -m unittest discover -s tests -v`. The tests use temporary data and local loopback connections to check framing, bank validation, grading, concurrent sessions, exports, timing and time extension. Test fixtures are never loaded by the application.
+
+The archive name uses `RollNo` because no roll number was provided. Rename the archive to your actual roll number for submission.

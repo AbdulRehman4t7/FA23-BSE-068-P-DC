@@ -8,15 +8,39 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from openpyxl import Workbook, load_workbook
 from protocol import receive_message, send_message
-from quiz_core import QuizServer, export_results, grade, load_bank, make_paper
-
-ROOT = Path(__file__).resolve().parents[1]
-
+from quiz_core import QuizServer, create_template, export_results, grade, load_bank, make_paper
+from results_store import ResultsStore
 
 class QuizTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.bank = load_bank(ROOT / "question_bank.xlsx")
+        cls.bank = [
+            {"question": f"Test question {i}", "options": ["One", "Two", "Three", "Four"], "answer": i % 4}
+            for i in range(4)
+        ]
+
+    def test_blank_template_and_loading(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "template.xlsx"
+            create_template(path)
+            with self.assertRaisesRegex(ValueError, "no questions"):
+                load_bank(path)
+            book = load_workbook(path)
+            book.active.append(["Test question", "One", "Two", "Three", "Four", "B"])
+            book.save(path)
+            book.close()
+            self.assertEqual(load_bank(path)[0]["answer"], 1)
+
+    def test_results_store_reopens(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "results.sqlite3"
+            store = ResultsStore(path)
+            store.save([dict(_id="test", name="Test", roll="T1", ip="127.0.0.1",
+                             status="In progress", answered=1, correct=None, total=4, submitted="")])
+            store.close()
+            store = ResultsStore(path)
+            self.assertEqual(store.history()[0]["status"], "Disconnected")
+            store.close()
 
     def test_fragmented_utf8_frame(self):
         payload = '{"type":"REGISTER","name":"Zoë"}'.encode("utf-8")
@@ -90,6 +114,21 @@ class QuizTests(unittest.TestCase):
                 reply = receive_message(conn)
                 self.assertEqual(reply["status"], "Timed out")
                 self.assertEqual(reply["correct"], 0)
+        finally:
+            server.stop()
+
+    def test_time_extension(self):
+        server = QuizServer(self.bank, 10)
+        port = server.start("127.0.0.1", 0)
+        try:
+            with socket.create_connection(("127.0.0.1", port), timeout=5) as conn:
+                send_message(conn, {"type": "REGISTER", "name": "Test", "roll": "T1"})
+                receive_message(conn)
+                self.assertEqual(server.extend_time(60), 1)
+                send_message(conn, {"type": "SYNC"})
+                self.assertGreater(receive_message(conn)["remaining"], 60)
+                send_message(conn, {"type": "SUBMIT"})
+                receive_message(conn)
         finally:
             server.stop()
 
